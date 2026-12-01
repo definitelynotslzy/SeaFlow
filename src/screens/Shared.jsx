@@ -6,10 +6,10 @@ import { useStore, myAlerts, stamp, fmtDate, isClosed, visitsOf, agencyName, has
 import { Shell, Intro, Card, Chip, Field, Details, FileRow, Note, Empty, Icon, Modal, useNav } from '../ui.jsx';
 import { logoutUser } from "../logout.js";
 import { LIMITS, PROFILE_RULES, profileErrors, cleanProfile, clean, friendlyError } from '../validators.js';
-
+import { billingPath } from '../supabase.js';
 
 /** "Position, Vessel", or a note when those details were not sent to this device. */
-export const jobLine = (e) => [e.position, e.vessel].filter(Boolean).join(', ') || 'Details restricted';
+export const jobLine = (e) => [e.position, e.vessel].filter(Boolean).join(', ');
 
 /** Seafarer name with position and vessel underneath (first column of most tables). */
 export function Person({ e }) {
@@ -58,8 +58,7 @@ export function Timeline({ id }) {
   const lastVisit = visits[visits.length - 1];
   // Clinic staff outside the clinic network do not receive the private details (or the file)
   // unless break-glass access is active.
-  const locked = role === 'staff' && !hasDetails(state, id);
-
+  
   const request = () => {
     dispatch({ type: 'requestUpdate', id });
     toast('The clinic has been notified.');
@@ -85,7 +84,7 @@ export function Timeline({ id }) {
               ]}
             />
             <div style={{ marginTop: 16 }}>
-              <FileRow label="Referral letter" file={e.referral} locked={locked} record={e.ref} />
+              <FileRow label="Referral letter" file={e.referral} path={e.referralPath} record={e.ref} />
             </div>
           </Card>
 
@@ -131,13 +130,18 @@ export function Timeline({ id }) {
                 </small>
                 {t.kind === 'visit' && (
                   <div className="files">
-                    <FileRow label="Medical report" file={t.report} locked={locked} record={e.ref} />
+                    <FileRow label="Medical report" file={t.report} path={t.reportPath} record={e.ref} />
                     {!t.billing && <small>Billing statement for this visit to follow.</small>}
                   </div>
                 )}
                 {t.kind === 'billing' && (
                   <div className="files">
-                    <FileRow label="Billing statement" file={t.file} locked={locked} record={e.ref} />
+                    <FileRow
+  label="Billing statement"
+  file={t.file}
+  path={t.billingPath || (t.visitId ? billingPath(e.ref, t.visitId) : null)}
+  record={e.ref}
+/>
                   </div>
                 )}
               </li>
