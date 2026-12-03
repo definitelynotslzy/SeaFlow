@@ -28,11 +28,11 @@ export async function createEndorsement(form, referralFile) {
     throw new Error("Attach the referral letter.");
   }
 
-  form = cleanEndorsement(form);
+  // Strip `confirm` so it never leaks into `endorsements` (which rejects extra keys).
+  const { confirm: _confirm, ...cleanForm } = cleanEndorsement(form);
 
   const endorsementRef = doc(collection(db, "endorsements"));
   const now = Date.now();
-
   const patientCode = `PT-${endorsementRef.id}`;
 
   // Upload the referral letter first. The gateway only needs an approved agency,
@@ -40,8 +40,9 @@ export async function createEndorsement(form, referralFile) {
   const letter = await uploadFile(referralFile, { kind: "referral", ref: endorsementRef.id });
 
   const endorsement = {
-    ...form,
-    referral: letter.path, // the storage path replaces the file name
+    ...cleanForm,
+    referral: letter.path,          // storage path replaces the file name
+    referralName: referralFile.name, // required string field in `patientDetails`
     ref: endorsementRef.id,
     patientCode,
     agencyId: user.uid,
