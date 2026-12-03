@@ -8,7 +8,6 @@
     LIMITS, FILE_RULES, ENDORSEMENT_RULES, endorsementErrors, cleanEndorsement, fileError, acceptOf,
     ageFrom, sameText, todayISO, addDays, friendlyError,
   } from '../validators.js';
-import { useState } from 'react';
 import { getFileUrl, billingPath } from '../supabase.js';
 
 
