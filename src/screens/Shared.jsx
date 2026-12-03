@@ -87,7 +87,7 @@ export function Timeline({ id }) {
             <div style={{ marginTop: 16 }}>
               <FileRow
   label="Referral letter"
-  file={e.referral ? e.referral.split('/').pop() : ''}
+  file={e.referralName || (e.referral ? e.referral.split('/').pop() : '')}
   path={e.referral?.startsWith('endorsements/') ? e.referral : undefined}
   locked={locked}
   record={e.ref}
