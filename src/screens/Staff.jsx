@@ -263,7 +263,13 @@ const accept = async (e, cash) => {
                 ['Case', e.case],
               ]}
             />
-            <FileRow label="Referral letter" file={e.referral} locked={!hasDetails(state, e.ref)} record={e.ref} />
+            <FileRow
+  label="Referral letter"
+  file={e.referral ? e.referral.split('/').pop() : ''}
+  path={e.referral?.startsWith('endorsements/') ? e.referral : undefined}
+  locked={!hasDetails(state, e.ref)}
+  record={e.ref}
+/>
             <div className="rec-f">
               <button
   className="btn primary sm"
