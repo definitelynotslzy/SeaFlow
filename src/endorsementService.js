@@ -8,8 +8,9 @@ import {
 import { auth, db } from "./firebase.js";
 import { endorsementErrors, cleanEndorsement } from "./validators.js";
 import { splitEndorsement } from "./patientDetails.js";
+import { uploadFile } from "./supabase.js";
 
-export async function createEndorsement(form) {
+export async function createEndorsement(form, referralFile) {
   const user = auth.currentUser;
 
   if (!user) {
@@ -23,6 +24,10 @@ export async function createEndorsement(form) {
     throw new Error(`Some details are not valid. ${problems[0]}`);
   }
 
+  if (!referralFile) {
+    throw new Error("Attach the referral letter.");
+  }
+
   form = cleanEndorsement(form);
 
   const endorsementRef = doc(collection(db, "endorsements"));
@@ -30,8 +35,13 @@ export async function createEndorsement(form) {
 
   const patientCode = `PT-${endorsementRef.id}`;
 
+  // Upload the referral letter first. The gateway only needs an approved agency,
+  // because the endorsement does not exist yet.
+  const letter = await uploadFile(referralFile, { kind: "referral", ref: endorsementRef.id });
+
   const endorsement = {
     ...form,
+    referral: letter.path, // the storage path replaces the file name
     ref: endorsementRef.id,
     patientCode,
     agencyId: user.uid,
@@ -44,8 +54,6 @@ export async function createEndorsement(form) {
     createdAt: serverTimestamp(),
   };
 
-  // The private details go in their own record, which the rules only release to this agency,
-  // the clinic admin, and clinic staff on the clinic network or with break-glass access.
   const { open, details } = splitEndorsement(endorsement);
   const batch = writeBatch(db);
   batch.set(endorsementRef, open);
