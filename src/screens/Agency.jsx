@@ -100,9 +100,10 @@ function useOpenBilling() {
   return { open, busyKey };
 }
 
-  /** Agency home: counts, recent endorsements, latest billing. */
+/** Agency home: counts, recent endorsements, latest billing. */
   export function Home() {
     const { nav, reset } = useNav();
+    const { agency, mine, bills } = useMine();
     const { open, busyKey } = useOpenBilling();
     const count = (g) => mine.filter(GROUPS[g]).length;
     const short = agency.name.split(' ').slice(0, 2).join(' ');
