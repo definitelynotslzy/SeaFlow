@@ -265,7 +265,7 @@ const accept = async (e, cash) => {
             />
             <FileRow
   label="Referral letter"
-  file={e.referral ? e.referral.split('/').pop() : ''}
+  file={e.referralName || (e.referral ? e.referral.split('/').pop() : '')}
   path={e.referral?.startsWith('endorsements/') ? e.referral : undefined}
   locked={!hasDetails(state, e.ref)}
   record={e.ref}
