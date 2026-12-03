@@ -56,6 +56,7 @@ export function Timeline({ id }) {
   const closed = isClosed(e);
   const visits = visitsOf(e);
   const lastVisit = visits[visits.length - 1];
+  const locked = role === 'staff' && !hasDetails(state, id);
   // Clinic staff outside the clinic network do not receive the private details (or the file)
   // unless break-glass access is active.
   
@@ -84,7 +85,13 @@ export function Timeline({ id }) {
               ]}
             />
             <div style={{ marginTop: 16 }}>
-              <FileRow label="Referral letter" file={e.referral} path={e.referralPath} record={e.ref} />
+              <FileRow
+  label="Referral letter"
+  file={e.referral ? e.referral.split('/').pop() : ''}
+  path={e.referral?.startsWith('endorsements/') ? e.referral : undefined}
+  locked={locked}
+  record={e.ref}
+/>
             </div>
           </Card>
 
@@ -130,16 +137,17 @@ export function Timeline({ id }) {
                 </small>
                 {t.kind === 'visit' && (
                   <div className="files">
-                    <FileRow label="Medical report" file={t.report} path={t.reportPath} record={e.ref} />
+                   <FileRow label="Medical report" file={t.report} path={t.reportPath} locked={locked} record={e.ref} />
                     {!t.billing && <small>Billing statement for this visit to follow.</small>}
                   </div>
                 )}
                 {t.kind === 'billing' && (
                   <div className="files">
-                    <FileRow
+                   <FileRow
   label="Billing statement"
   file={t.file}
-  path={t.billingPath || (t.visitId ? billingPath(e.ref, t.visitId) : null)}
+  path={t.billingPath || (t.visitId ? billingPath(e.ref, t.visitId) : undefined)}
+  locked={locked}
   record={e.ref}
 />
                   </div>
