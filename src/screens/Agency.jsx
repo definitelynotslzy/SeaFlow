@@ -8,6 +8,8 @@
     LIMITS, FILE_RULES, ENDORSEMENT_RULES, endorsementErrors, cleanEndorsement, fileError, acceptOf,
     ageFrom, sameText, todayISO, addDays, friendlyError,
   } from '../validators.js';
+import { useState } from 'react';
+import { getFileUrl, billingPath } from '../supabase.js';
 
 
   function useMine() {
@@ -66,11 +68,43 @@
     { head: 'Status', cell: (e) => <Chip>{e.status}</Chip> },
   ];
 
+/** Opens a billing statement through the file gateway. */
+function useOpenBilling() {
+  const { toast } = useNav();
+  const { dispatch } = useStore();
+  const [busyKey, setBusyKey] = useState('');
+
+  const open = async (e, v) => {
+    if (!v.visitId) return toast(`${v.billing} is a demo file`);
+    const key = `${e.ref}:${v.n}`;
+    if (busyKey) return;
+    setBusyKey(key);
+    const tab = window.open('', '_blank'); // open inside the click so pop-up blockers allow it
+    try {
+      const url = await getFileUrl(billingPath(e.ref, v.visitId));
+      if (tab) { tab.opener = null; tab.location.href = url; } else window.location.href = url;
+      dispatch({ type: 'logFile', id: e.ref, label: 'Billing statement', file: v.billing });
+    } catch (err) {
+      tab?.close();
+      if (err.status === 403) {
+        dispatch({ type: 'logDenied', id: e.ref, detail: 'The file server refused a billing statement' });
+        toast('You do not have access to this file.');
+      } else {
+        console.error('Open billing failed:', err);
+        toast('Could not open this file.');
+      }
+    } finally {
+      setBusyKey('');
+    }
+  };
+
+  return { open, busyKey };
+}
 
   /** Agency home: counts, recent endorsements, latest billing. */
   export function Home() {
-    const { nav, reset, toast } = useNav();
-    const { agency, mine, bills } = useMine();
+    const { nav, reset } = useNav();
+    const { open, busyKey } = useOpenBilling();
     const count = (g) => mine.filter(GROUPS[g]).length;
     const short = agency.name.split(' ').slice(0, 2).join(' ');
 
@@ -119,7 +153,9 @@
                       <div className="meta">{e.ref}, clinic visit {v.n}</div>
                       <div className="meta">{stamp(v.billingMs)}</div>
                     </div>
-                    <button className="link" onClick={() => toast(`${v.billing} is a demo file`)}>View</button>
+                    <button className="link" disabled={!!busyKey} onClick={() => open(e, v)}>
+  {busyKey === `${e.ref}:${v.n}` ? 'Opening…' : 'View'}
+</button>
                   </div>
                 ))}
               </div>
