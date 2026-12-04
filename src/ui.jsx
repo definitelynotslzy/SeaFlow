@@ -297,6 +297,7 @@ export function FilePick({ file, onPick, onRemove, empty = 'No file attached', p
 }
 
 /** A stored file with a View action (demo files have nothing to open). */
+/** A stored file with a View action (demo files have nothing to open). */
 export function FileRow({ label, file, path, locked, record }) {
   const { toast } = useNav();
   const { dispatch } = useStore();
@@ -324,7 +325,6 @@ export function FileRow({ label, file, path, locked, record }) {
       toast(`${file} is a demo file`);
       return;
     }
-
     setOpening(true);
     try {
       const url = await getFileUrl(path);
@@ -343,8 +343,6 @@ export function FileRow({ label, file, path, locked, record }) {
     }
   };
 
-  const isImage = /\.(jpe?g|png|gif|webp)(\?|$)/i.test(path || file || '');
-
   return (
     <>
       <div className="filerow">
@@ -354,47 +352,38 @@ export function FileRow({ label, file, path, locked, record }) {
           {opening ? 'Opening…' : 'View'}
         </button>
       </div>
-
       {previewUrl && (
-        <Modal
-          wide
-          title={file || label || 'Attachment'}
-          sub="Signed link valid for 60 seconds"
-          onClose={() => setPreviewUrl(null)}
-          footer={(
-            <>
-              <a
-                className="btn"
-                href={previewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open in new tab
-              </a>
-              <button className="btn primary" onClick={() => setPreviewUrl(null)}>
-                Close
-              </button>
-            </>
-          )}
-        >
-          {isImage ? (
-            <img
-              src={previewUrl}
-              alt={file || label || 'Attachment preview'}
-              style={{ maxWidth: '100%', maxHeight: '70vh', display: 'block', margin: '0 auto' }}
-            />
-          ) : (
-            <iframe
-              src={previewUrl}
-              title={file || label || 'Document preview'}
-              style={{ width: '100%', height: '70vh', border: 0 }}
-            />
-          )}
-        </Modal>
+        <FilePreview url={previewUrl} name={file || label} path={path} onClose={() => setPreviewUrl(null)} />
       )}
     </>
   );
 }
+
+/** In-app preview of a stored file (PDF or image) in a dialog. */
+export function FilePreview({ url, name, path, onClose }) {
+  const isImage = /\.(jpe?g|png|gif|webp)(\?|$)/i.test(path || name || '');
+  return (
+    <Modal
+      wide
+      title={name || 'File preview'}
+      sub="Signed link valid for 60 seconds"
+      onClose={onClose}
+      footer={(
+        <>
+          <a className="btn" href={url} target="_blank" rel="noopener noreferrer">Open in new tab</a>
+          <button className="btn primary" onClick={onClose}>Close</button>
+        </>
+      )}
+    >
+      {isImage ? (
+        <img src={url} alt={name || 'Preview'} style={{ maxWidth: '100%', maxHeight: '70vh', display: 'block', margin: '0 auto' }} />
+      ) : (
+        <iframe src={url} title={name || 'Preview'} style={{ width: '100%', height: '70vh', border: 0 }} />
+      )}
+    </Modal>
+  );
+}
+
 
 export function Note({ tone = 'amber', icon, title, className = '', children }) {
   return (
