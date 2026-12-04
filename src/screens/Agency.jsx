@@ -9,6 +9,7 @@
     ageFrom, sameText, todayISO, addDays, friendlyError,
   } from '../validators.js';
 import { getFileUrl, billingPath } from '../supabase.js';
+import { requestMedicalUpdate } from './requestUpdate.js';
 
 
   function useMine() {
@@ -230,6 +231,33 @@ function useOpenBilling() {
     const list = mine.filter(
       (e) => GROUPS[g](e) && (!needle || `${e.name} ${e.vessel} ${e.ref}`.toLowerCase().includes(needle)),
     );
+    const [requestingId, setRequestingId] = useState(null);
+    const { toast } = useNav();
+    const { dispatch } = useStore();
+    
+    const onRequestUpdate = async (e) => {
+      if (requestingId || e.updateRequested || !IN_PROGRESS.includes(e.status)) return;
+      setRequestingId(e.ref);
+      try {
+        await requestMedicalUpdate(e.ref);
+        dispatch({ type: 'requestUpdate', id: e.ref });
+        dispatch({
+          type: 'logAction',
+          action: 'Requested medical update',
+          id: e.ref,
+          note: `Patient: ${e.name}`,
+        });
+        toast(`Medical update requested for ${e.name} · clinic notified`);
+      } catch (err) {
+        console.error('Request medical update failed:', err);
+        if (err.code === 'permission-denied') {
+          dispatch({ type: 'logDenied', id: e.ref, detail: 'Firebase refused a medical update request' });
+        }
+        toast(friendlyError(err, 'Could not request a medical update.'));
+      } finally {
+        setRequestingId(null);
+      }
+    };
 
     return (
       <Shell title="Endorsements" tab="m.list" back={group !== 'All'}>
@@ -247,7 +275,29 @@ function useOpenBilling() {
         <Card flush>
           <Table
             key={`${g}:${needle}`}
-            columns={ENDORSEMENT_COLUMNS}
+            columns={[
+  ...ENDORSEMENT_COLUMNS,
+  {
+    head: '',
+    stop: true,
+    className: 'right',
+    cell: (e) =>
+      IN_PROGRESS.includes(e.status) ? (
+        <button
+          type="button"
+          className="btn sm"
+          disabled={e.updateRequested || requestingId === e.ref}
+          onClick={() => onRequestUpdate(e)}
+        >
+          {e.updateRequested
+            ? 'Update requested'
+            : requestingId === e.ref
+              ? 'Requesting…'
+              : 'Request update'}
+        </button>
+      ) : null,
+  },
+]}
             rows={list}
             rowKey={(e) => e.ref}
             onRow={(e) => nav('timeline', { id: e.ref })}
