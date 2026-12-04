@@ -9,7 +9,7 @@
     ageFrom, sameText, todayISO, addDays, friendlyError,
   } from '../validators.js';
 import { getFileUrl, billingPath } from '../supabase.js';
-import { requestMedicalUpdate } from './requestUpdate.js';
+import { requestMedicalUpdate } from '../requestUpdate.js';
 
 
   function useMine() {
@@ -221,19 +221,18 @@ function useOpenBilling() {
   }
 
   /** Endorsements: history and search. */
-  export function Endorsements({ group = 'All' }) {
-    const { nav } = useNav();
-    const { mine } = useMine();
-    const { open, busyKey, preview } = useOpenBilling();
-    const [q, setQ] = useState('');
-    const [g, setG] = useState(group);
-    const needle = q.trim().toLowerCase();
-    const list = mine.filter(
-      (e) => GROUPS[g](e) && (!needle || `${e.name} ${e.vessel} ${e.ref}`.toLowerCase().includes(needle)),
-    );
-    const [requestingId, setRequestingId] = useState(null);
-    const { toast } = useNav();
-    const { dispatch } = useStore();
+ export function Endorsements({ group = 'All' }) {
+  const { nav, toast } = useNav();
+  const { dispatch } = useStore();
+  const { mine } = useMine();
+  const { open, busyKey, preview } = useOpenBilling();
+  const [q, setQ] = useState('');
+  const [g, setG] = useState(group);
+  const [requestingId, setRequestingId] = useState(null);
+  const needle = q.trim().toLowerCase();
+  const list = mine.filter(
+    (e) => GROUPS[g](e) && (!needle || `${e.name} ${e.vessel} ${e.ref}`.toLowerCase().includes(needle)),
+  );
     
     const onRequestUpdate = async (e) => {
       if (requestingId || e.updateRequested || !IN_PROGRESS.includes(e.status)) return;
