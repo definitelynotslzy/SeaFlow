@@ -171,11 +171,12 @@ function useOpenBilling() {
     );
   }
 
-  /** Agency billing: every billing statement received from the clinic. */
+
+/** Agency billing: every billing statement received from the clinic. */
   export function Billing() {
-    const { nav, toast } = useNav();
+    const { nav } = useNav();
     const { bills } = useMine();
-    const { open, busyKey } = useOpenBilling();
+    const { open, busyKey, preview } = useOpenBilling();
     const [q, setQ] = useState('');
     const needle = q.trim().toLowerCase();
     const list = bills.filter(
@@ -204,8 +205,8 @@ function useOpenBilling() {
                 cell: ({ e, v }) => (
                   <div className="actions">
                     <button className="btn sm" disabled={!!busyKey} onClick={() => open(e, v)}>
-  {busyKey === `${e.ref}:${v.n}` ? 'Opening…' : 'View'}
-</button>
+                      {busyKey === `${e.ref}:${v.n}` ? 'Opening…' : 'View'}
+                    </button>
                     <button className="btn sm" onClick={() => nav('timeline', { id: e.ref })}>Open case</button>
                   </div>
                 ),
@@ -216,10 +217,13 @@ function useOpenBilling() {
             empty="No billing statements match."
           />
         </Card>
+        {preview}
       </Shell>
     );
   }
+```[cite: 8]
 
+*(Also add `{preview}` inside `Home()` right before `</Shell>` so clicking **View** under **Latest billing statements** on the Agency home screen opens the modal too[cite: 8].)*
   /** Endorsements: history and search. */
  export function Endorsements({ group = 'All' }) {
   const { nav, toast } = useNav();
