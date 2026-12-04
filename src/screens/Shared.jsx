@@ -7,6 +7,7 @@ import { Shell, Intro, Card, Chip, Field, Details, FileRow, Note, Empty, Icon, M
 import { logoutUser } from "../logout.js";
 import { LIMITS, PROFILE_RULES, profileErrors, cleanProfile, clean, friendlyError } from '../validators.js';
 import { billingPath } from '../supabase.js';
+import { requestMedicalUpdate } from '../requestUpdate.js';
 
 /** "Position, Vessel", or a note when those details were not sent to this device. */
 export const jobLine = (e) => [e.position, e.vessel].filter(Boolean).join(', ');
@@ -41,6 +42,7 @@ export function Timeline({ id }) {
       ? { type: 'logDenied', id, detail: 'Tried to open an endorsement of another agency' }
       : { type: 'logView', id, what: 'Viewed timeline' });
   }, [e, otherAgency, id, dispatch]);
+  const [requesting, setRequesting] = useState(false);
 
   // Agencies may only open their own patients.
   if (!e || (role === 'agency' && e.agencyId !== agencyId)) {
@@ -60,9 +62,22 @@ export function Timeline({ id }) {
   // Clinic staff outside the clinic network do not receive the private details (or the file)
   // unless break-glass access is active.
   
-  const request = () => {
-    dispatch({ type: 'requestUpdate', id });
-    toast('The clinic has been notified.');
+    const request = async () => {
+    if (requesting) return;
+    setRequesting(true);
+    try {
+      await requestMedicalUpdate(id);
+      dispatch({ type: 'logAction', action: 'Requested medical update', id, note: `Patient: ${e.name}` });
+      toast('The clinic has been notified.');
+    } catch (err) {
+      console.error('Update request failed:', err);
+      if (err.code === 'permission-denied') {
+        dispatch({ type: 'logDenied', id, detail: 'Firebase refused a medical update request' });
+      }
+      toast('Could not send the request. Please try again.');
+    } finally {
+      setRequesting(false);
+    }
   };
 
   return (
@@ -115,7 +130,9 @@ export function Timeline({ id }) {
                 The clinic has been notified.
               </Note>
             ) : (
-              <button className="btn primary" onClick={request}>Request medical update</button>
+              <button className="btn primary" disabled={requesting} onClick={request}>
+  {requesting ? 'Sending…' : 'Request medical update'}
+</button>
             )
           )}
         </div>
