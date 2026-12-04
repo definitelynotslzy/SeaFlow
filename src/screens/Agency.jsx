@@ -221,9 +221,6 @@ function useOpenBilling() {
       </Shell>
     );
   }
-```[cite: 8]
-
-*(Also add `{preview}` inside `Home()` right before `</Shell>` so clicking **View** under **Latest billing statements** on the Agency home screen opens the modal too[cite: 8].)*
   /** Endorsements: history and search. */
  export function Endorsements({ group = 'All' }) {
   const { nav, toast } = useNav();
