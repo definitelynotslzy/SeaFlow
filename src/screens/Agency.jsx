@@ -1,7 +1,7 @@
   // Manning agency side. Agencies only ever see their own endorsements.
   import { useState } from 'react';
   import { useStore, IN_PROGRESS, CLOSED, isClosed, refOf, stamp, visitsOf } from '../store.jsx';
-  import { Shell, Intro, Card, Chip, Field, Select, FilePick, Table, Stat, Empty, Note, Icon, useNav } from '../ui.jsx';
+  import { Shell, Intro, Card, Chip, Field, Select, FilePick, FilePreview, Table, Stat, Empty, Note, Icon, useNav } from '../ui.jsx';
   import { Person } from './Shared.jsx';
   import { createEndorsement } from "../endorsementService.js";
   import {
@@ -68,23 +68,23 @@ import { getFileUrl, billingPath } from '../supabase.js';
   ];
 
 /** Opens a billing statement through the file gateway. */
+/** Opens a billing statement through the file gateway, in a pop-up preview. */
 function useOpenBilling() {
   const { toast } = useNav();
   const { dispatch } = useStore();
   const [busyKey, setBusyKey] = useState('');
+  const [shown, setShown] = useState(null);
 
   const open = async (e, v) => {
     if (!v.visitId) return toast(`${v.billing} is a demo file`);
-    const key = `${e.ref}:${v.n}`;
     if (busyKey) return;
-    setBusyKey(key);
-    const tab = window.open('', '_blank'); // open inside the click so pop-up blockers allow it
+    setBusyKey(`${e.ref}:${v.n}`);
     try {
-      const url = await getFileUrl(billingPath(e.ref, v.visitId));
-      if (tab) { tab.opener = null; tab.location.href = url; } else window.location.href = url;
+      const path = billingPath(e.ref, v.visitId);
+      const url = await getFileUrl(path);
+      setShown({ url, path, name: v.billing });
       dispatch({ type: 'logFile', id: e.ref, label: 'Billing statement', file: v.billing });
     } catch (err) {
-      tab?.close();
       if (err.status === 403) {
         dispatch({ type: 'logDenied', id: e.ref, detail: 'The file server refused a billing statement' });
         toast('You do not have access to this file.');
@@ -97,14 +97,18 @@ function useOpenBilling() {
     }
   };
 
-  return { open, busyKey };
+  const preview = shown && (
+    <FilePreview url={shown.url} name={shown.name} path={shown.path} onClose={() => setShown(null)} />
+  );
+
+  return { open, busyKey, preview };
 }
 
 /** Agency home: counts, recent endorsements, latest billing. */
   export function Home() {
     const { nav, reset } = useNav();
     const { agency, mine, bills } = useMine();
-    const { open, busyKey } = useOpenBilling();
+    const { open, busyKey, preview } = useOpenBilling();
     const count = (g) => mine.filter(GROUPS[g]).length;
     const short = agency.name.split(' ').slice(0, 2).join(' ');
 
@@ -219,6 +223,7 @@ function useOpenBilling() {
   export function Endorsements({ group = 'All' }) {
     const { nav } = useNav();
     const { mine } = useMine();
+    const { open, busyKey, preview } = useOpenBilling();
     const [q, setQ] = useState('');
     const [g, setG] = useState(group);
     const needle = q.trim().toLowerCase();
