@@ -102,7 +102,50 @@ export function can(session, what) {
 export function myAlerts(state) {
   const s = state.session;
   if (!s) return [];
-  const to = s.role === 'agency' ? `agency:${s.agencyId}` : s.role;
+
+  if (s.role === 'agency') {
+    const mine = state.endorsements.filter(
+      (e) => e.source === 'firebase' && e.agencyId === s.agencyId
+    );
+
+    const derived = mine.flatMap((e) => {
+      const code = e.patientCode || `PT-${e.ref}`;
+      const items = [];
+
+      for (const t of e.timeline || []) {
+        if (t.label === 'Accepted') {
+          items.push({
+            id: `${e.ref}-accepted-${t.ms}`,
+            to: `agency:${s.agencyId}`,
+            text: `${e.name} (${code}) was accepted by the clinic${e.cashBasis ? ' on a cash basis' : ''}.`,
+            ms: t.ms,
+          });
+        } else if (t.kind === 'visit') {
+          items.push({
+            id: `${e.ref}-visit-${t.n}-${t.ms}`,
+            to: `agency:${s.agencyId}`,
+            text: `Clinic visit ${t.n} for ${e.name} (${code}) — status: ${t.label}. Medical report received.`,
+            ms: t.ms,
+          });
+        } else if (t.kind === 'billing') {
+          items.push({
+            id: `${e.ref}-billing-${t.n}-${t.ms}`,
+            to: `agency:${s.agencyId}`,
+            text: `Billing statement for clinic visit ${t.n} sent for ${e.name} (${code}).`,
+            ms: t.ms,
+          });
+        }
+      }
+
+      return items;
+    });
+
+    return [...derived, ...state.alerts.filter((a) => a.to === `agency:${s.agencyId}`)].sort(
+      (a, b) => b.ms - a.ms
+    );
+  }
+
+  const to = s.role;
   const list = state.alerts.filter((a) => a.to === to);
 
   if (s.role === 'staff') {
@@ -116,6 +159,7 @@ export function myAlerts(state) {
       }));
     return [...requests, ...list].sort((a, b) => b.ms - a.ms);
   }
+
   return list;
 }
 
