@@ -323,7 +323,6 @@ const endorsements = [];
     nextRef: 143,
     alerts: [
       { id: 3, to: 'agency:a1', text: `${juan.ref} was accepted by the clinic.`, ms: juan.timeline[1].ms },
-      { id: 2, to: 'staff', text: 'New endorsement from Harbor Crew Manning Agency.', ms: NOW - 4 * HOUR },
       { id: 1, to: 'admin', text: 'New agency access request from Island Spirit Crewing Corp.', ms: NOW - 12 * HOUR },
     ],
     // Break-glass grants from Firebase: staff see their own, the admin sees everyone's.
