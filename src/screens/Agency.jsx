@@ -170,6 +170,7 @@ function useOpenBilling() {
   export function Billing() {
     const { nav, toast } = useNav();
     const { bills } = useMine();
+    const { open, busyKey } = useOpenBilling();
     const [q, setQ] = useState('');
     const needle = q.trim().toLowerCase();
     const list = bills.filter(
@@ -197,7 +198,9 @@ function useOpenBilling() {
                 head: '', stop: true, className: 'right',
                 cell: ({ e, v }) => (
                   <div className="actions">
-                    <button className="btn sm" onClick={() => toast(`${v.billing} is a demo file`)}>View</button>
+                    <button className="btn sm" disabled={!!busyKey} onClick={() => open(e, v)}>
+  {busyKey === `${e.ref}:${v.n}` ? 'Opening…' : 'View'}
+</button>
                     <button className="btn sm" onClick={() => nav('timeline', { id: e.ref })}>Open case</button>
                   </div>
                 ),
