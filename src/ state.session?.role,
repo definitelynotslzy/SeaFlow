@@ -390,6 +390,7 @@ case 'login':
   return {
     ...s,
     session: a.session,
+    loginCount: (s.loginCount || 0) + 1,
     insideNetwork: false,
     network: { ...NETWORK_START, status: a.session.role === 'agency' ? 'idle' : 'checking' },
     patientDetails: {},
@@ -840,7 +841,7 @@ export function StoreProvider({ children }) {
       }
     }
     return () => unsubs.forEach((u) => u());
-  }, [authReady, role, agencyId, userId, state.insideNetwork, grantKey]);
+  }, [authReady, role, agencyId, userId, state.insideNetwork, grantKey, state.loginCount]);
 
 
 
@@ -937,6 +938,7 @@ useEffect(() => {
   state.session?.role,
   state.session?.agencyId,
   state.session?.userId,
+  state.loginCount,
 ]);
 
 
