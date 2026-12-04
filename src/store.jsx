@@ -103,7 +103,20 @@ export function myAlerts(state) {
   const s = state.session;
   if (!s) return [];
   const to = s.role === 'agency' ? `agency:${s.agencyId}` : s.role;
-  return state.alerts.filter((a) => a.to === to);
+  const list = state.alerts.filter((a) => a.to === to);
+
+  if (s.role === 'staff') {
+    const requests = state.endorsements
+      .filter((e) => e.source === 'firebase' && e.updateRequested)
+      .map((e) => ({
+        id: `upd-${e.ref}`,
+        to: 'staff',
+        text: `Medical update requested for ${e.name} (${e.ref}) by ${agencyName(state, e.agencyId)}.`,
+        ms: e.updateRequestedAt?.toMillis?.() ?? e.receivedMs,
+      }));
+    return [...requests, ...list].sort((a, b) => b.ms - a.ms);
+  }
+  return list;
 }
 
 /** True when the signed-in staff member has an unexpired break-glass grant. */
