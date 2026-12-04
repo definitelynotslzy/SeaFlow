@@ -778,7 +778,12 @@ export function PatientOverview({ id }) {
                 ['Vessel', e.vessel],
                 ['Agent', agent],
                 ['Date of repatriation', fmtDate(e.repatriation)],
-                ['Referral letter', e.referral],
+                ['Referral letter', <FileRow
+                  file={e.referralName || (e.referral ? e.referral.split('/').pop() : '')}
+                  path={e.referral?.startsWith('endorsements/') ? e.referral : undefined}
+                  locked={false}
+                  record={e.ref}
+                />],
               ]}
             />
           ) : (
