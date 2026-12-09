@@ -317,7 +317,7 @@ const endorsements = [];
     // Private patient details the Firestore rules released to this user, by endorsement id.
     patientDetails: {},
     policy: DEFAULT_POLICY,
-    agencies,
+    agencies: [],
     users,
     endorsements,
     nextRef: 143,
