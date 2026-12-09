@@ -321,6 +321,7 @@ const endorsements = [];
     users,
     endorsements,
     nextRef: 143,
+    alerts: [],
     // Break-glass grants from Firebase: staff see their own, the admin sees everyone's.
     breakGlass: [],
     breakGlassAllowed: true, // false when the clinic admin has withdrawn this staff member's privilege
