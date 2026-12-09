@@ -798,23 +798,34 @@ function Policy() {
 }
 
 function AgencyPanels({ a }) {
+  const authPerson = a.authorized || {};
+  const billPerson = a.billing || {};
+
   return (
     <div className="stack">
       <Card title="Agency">
-        <Details cols items={[['Address', a.address], ['Username', a.username]]} />
+        <Details cols items={[['Address', a.address || '—'], ['Username', a.username || '—']]} />
       </Card>
       <Card title="Authorized person">
         <Details
           cols
-          items={[['Name', a.authorized.name], ['Position', a.authorized.position],
-            ['Contact no.', a.authorized.contact], ['Email address', a.authorized.email]]}
+          items={[
+            ['Name', authPerson.name || '—'],
+            ['Position', authPerson.position || '—'],
+            ['Contact no.', authPerson.contact || '—'],
+            ['Email address', authPerson.email || '—'],
+          ]}
         />
       </Card>
       <Card title="In charge of medical report and billing">
         <Details
           cols
-          items={[['Name', a.billing.name], ['Position', a.billing.position],
-            ['Contact no.', a.billing.contact], ['Email address', a.billing.email]]}
+          items={[
+            ['Name', billPerson.name || '—'],
+            ['Position', billPerson.position || '—'],
+            ['Contact no.', billPerson.contact || '—'],
+            ['Email address', billPerson.email || '—'],
+          ]}
         />
       </Card>
     </div>
@@ -998,21 +1009,56 @@ export function AgencyRequest({ id }) {
 /** Agency details. */
 export function AgencyDetails({ id }) {
   const { state } = useStore();
-  const a = state.agencies.find((x) => x.id === id);
+  const { requests, loading, error } = useAgencyRequests();
+
+  const raw =
+    requests.find((x) => x.id === id) ||
+    (state.firebaseAgencies?.[id] ? { id, ...state.firebaseAgencies[id] } : null) ||
+    state.agencies.find((x) => x.id === id);
+
+  if (loading && !raw) {
+    return (
+      <Shell title="Agency details" back tab="a.manage">
+        <p className="meta">Loading agency details...</p>
+      </Shell>
+    );
+  }
+
+  if (!raw) {
+    return (
+      <Shell title="Agency details" back tab="a.manage">
+        <Note tone="red" icon="alert">
+          {error || 'Agency not found.'}
+        </Note>
+      </Shell>
+    );
+  }
+
+  const a = {
+    ...raw,
+    name: raw.agencyName || raw.name || 'Manning Agency',
+    authorized: raw.authorized || {},
+    billing: raw.billing || {},
+  };
+
   const total = state.endorsements.filter((e) => e.agencyId === id).length;
+
   return (
     <Shell title="Agency details" back tab="a.manage">
       <Intro title={a.name} sub={`${total} endorsements`}>
         <Chip>{a.status}</Chip>
       </Intro>
       <div className="narrow stack">
-        {a.statusReason && <Note tone="amber" icon="alert" title={`Reason for ${a.status.toLowerCase()} status`}>{a.statusReason}</Note>}
+        {a.statusReason && (
+          <Note tone="amber" icon="alert" title={`Reason for ${String(a.status || '').toLowerCase()} status`}>
+            {a.statusReason}
+          </Note>
+        )}
         <AgencyPanels a={a} />
       </div>
     </Shell>
   );
 }
-
 /** All endorsements across agencies. */
 export function AllEndorsements() {
   const { state } = useStore();
