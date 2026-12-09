@@ -85,7 +85,7 @@ export function Timeline({ id }) {
       <div className="split aside-left">
         <div className="stack">
           <Card>
-            <div className="over">{e.ref}</div>
+            <div className="over">{e.patientCode || e.ref}</div>
             <div className="card-name">{e.name}</div>
             <div className="meta">{jobLine(e)}</div>
             <div className="chips" style={{ margin: '12px 0 16px' }}>
