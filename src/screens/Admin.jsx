@@ -24,6 +24,12 @@ import {
 
 const DAY = 24 * 3600e3;
 
+/** The patient code people see (SFP-00001) for an endorsement. Older records without one show their record ID. */
+const codeOf = (e) => e?.patientCode || e?.ref || '';
+
+/** The patient code for a record ID (used by break-glass grants and audit entries, which store the ID). */
+const codeFor = (state, id) => state.endorsements.find((e) => e.ref === id)?.patientCode || id;
+
 /** A pending agency registration, as a row inside a card. */
 function RequestRow({ a }) {
   const { nav } = useNav();
@@ -161,7 +167,7 @@ const requests = firebaseRequests.filter(
               {bgNew.map((b) => (
                 <div className="row" key={b.id}>
                   <div>
-                    <div className="strong">{b.by} opened {b.ref}</div>
+                    <div className="strong">{b.by} opened {codeFor(state, b.ref)}</div>
                     <div className="meta">{stamp(b.ms)}, {b.minutes}-minute window. {b.reason}. {grantState(b)}</div>
                   </div>
                   <button className="btn sm" onClick={() => nav('a.bg', { id: b.id })}>Review</button>
@@ -1076,7 +1082,7 @@ export function AllEndorsements() {
       (!agency || e.agencyId === agency) &&
       (!status || e.status === status) &&
       (!stuckOnly || stuckDays(e) >= 1) &&
-      (!needle || `${e.name} ${e.ref} ${e.vessel} ${agencyName(state, e.agencyId)}`.toLowerCase().includes(needle)),
+      (!needle || `${e.name} ${e.ref} ${e.patientCode || ''} ${e.vessel} ${agencyName(state, e.agencyId)}`.toLowerCase().includes(needle)),
   );
 
   return (
@@ -1084,7 +1090,7 @@ export function AllEndorsements() {
       <Intro title="All endorsements" sub="Every endorsement from every agency. Open one to see its timeline." />
       <div className="toolbar">
         <Field label="Search" className="grow">
-          <input type="search" value={q} placeholder="Search name, reference, ship or agency" onChange={(ev) => setQ(ev.target.value)} />
+          <input type="search" value={q} placeholder="Search name, patient code, ship or agency" onChange={(ev) => setQ(ev.target.value)} />
         </Field>
         <Field label="Agency">
           <Select
@@ -1112,7 +1118,7 @@ export function AllEndorsements() {
           columns={[
             { head: 'Seafarer', cell: (e) => <Person e={e} /> },
             { head: 'Manning agency', cell: (e) => agencyName(state, e.agencyId) },
-            { head: 'Reference', cell: (e) => e.ref, className: 'nowrap' },
+            { head: 'Patient Code', cell: (e) => codeOf(e), className: 'nowrap' },
             { head: 'Received', cell: (e) => stamp(e.receivedMs), className: 'nowrap' },
             {
               head: 'Status',
@@ -1276,7 +1282,7 @@ export function BreakGlassManager() {
     if (staffFilter && (b.uid || b.by) !== staffFilter) return false;
     if (
       needle &&
-      !`${b.by || ''} ${b.ref || ''} ${b.reason || ''} ${b.note || ''} ${b.reviewNote || ''}`
+      !`${b.by || ''} ${b.ref || ''} ${codeFor(state, b.ref)} ${b.reason || ''} ${b.note || ''} ${b.reviewNote || ''}`
         .toLowerCase()
         .includes(needle)
     ) {
@@ -1325,7 +1331,7 @@ export function BreakGlassManager() {
             type="search"
             value={q}
             maxLength={100}
-            placeholder="Search staff name, record ref, reason or note"
+            placeholder="Search staff name, patient code, reason or note"
             onChange={(ev) => setQ(ev.target.value)}
           />
         </Field>
@@ -1362,7 +1368,7 @@ export function BreakGlassManager() {
               head: 'Staff & Record',
               cell: (b) => (
                 <>
-                  <span className="strong">{b.by} · {b.ref}</span>
+                  <span className="strong">{b.by} · {codeFor(state, b.ref)}</span>
                   <span className="meta">Requested {stamp(b.ms)} ({b.minutes}m window)</span>
                 </>
               ),
@@ -1481,7 +1487,7 @@ export function BreakGlassReview({ id }) {
 
   return (
     <Shell title="Break-glass review" back tab="a.overview">
-      <Intro title={`Break-glass access to ${b.ref}`} sub="Check that the reason justifies full access outside the clinic network." />
+      <Intro title={`Break-glass access to ${codeFor(state, b.ref)}`} sub="Check that the reason justifies full access outside the clinic network." />
       <div className="split even">
         <Card title="Request" action={<Chip>{b.status}</Chip>}>
           <Details
@@ -1491,7 +1497,7 @@ export function BreakGlassReview({ id }) {
               ['When', `${stamp(b.ms)}, ${b.minutes}-minute window`],
               ['Access', grantState(b)],
               ['Reason', b.reason],
-              ['Records viewed in window', b.ref],
+              ['Records viewed in window', codeFor(state, b.ref)],
               ['Staff note', b.note],
             ]}
           />
@@ -1534,6 +1540,7 @@ const AUDIT_GROUPS = [
 
 /** Audit log (read-only), loaded from Firebase. Records clinic users and manning agencies. */
 export function AuditLog() {
+  const { state } = useStore();
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -1565,7 +1572,7 @@ export function AuditLog() {
     (x) =>
       (!who || x.who === who) &&
       (!action || x.action === action) &&
-      (!needle || `${x.who} ${x.ref} ${x.note || ''}`.toLowerCase().includes(needle)),
+      (!needle || `${x.who} ${x.ref} ${x.ref === '—' ? '' : codeFor(state, x.ref)} ${x.note || ''}`.toLowerCase().includes(needle)),
   );
 
   return (
@@ -1597,7 +1604,7 @@ export function AuditLog() {
             { head: 'When', cell: (x) => stamp(x.ms), className: 'nowrap' },
             { head: 'User', cell: (x) => <><span className="strong">{x.who}</span><span className="meta">{x.role || 'Not signed in'}</span></> },
             { head: 'Action', cell: (x) => <Chip tone={x.outcome === 'denied' ? 'red' : ACTION_TONE[x.action] || 'amber'}>{x.action}</Chip> },
-            { head: 'Patient Code', cell: (x) => (x.ref === '—' ? <span className="meta">None</span> : x.ref), className: 'nowrap' },
+            { head: 'Patient Code', cell: (x) => (x.ref === '—' ? <span className="meta">None</span> : codeFor(state, x.ref)), className: 'nowrap' },
             { head: 'Network', cell: (x) => <span className="meta">{x.network || '—'}</span> },
             {
               head: 'Details',
