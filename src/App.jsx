@@ -36,6 +36,7 @@ const SCREENS = {
   'a.agency': A.AgencyDetails, // A9
   'a.all': A.AllEndorsements, // A10–A11
   'a.reports': A.Reports, // A12–A13
+  'a.breakglass': A.BreakGlassManager, // break-glass management
   'a.bg': A.BreakGlassReview, // A14
   'a.audit': A.AuditLog, // A15
 
