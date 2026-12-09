@@ -1,4 +1,4 @@
-  // Manning agency side. Agencies only ever see their own endorsements.
+// Manning agency side. Agencies only ever see their own endorsements.
   import { useState } from 'react';
   import { useStore, IN_PROGRESS, CLOSED, isClosed, refOf, stamp, visitsOf } from '../store.jsx';
   import { Shell, Intro, Card, Chip, Field, Select, FilePick, FilePreview, Table, Stat, Empty, Note, Icon, useNav } from '../ui.jsx';
@@ -43,6 +43,9 @@ import { requestMedicalUpdate } from '../requestUpdate.js';
   }
 
 
+  /** The patient code people see (SFP-00001). Older records without one show their record ID. */
+  const codeOf = (e) => e?.patientCode || e?.ref || '';
+
   const GROUPS = {
     All: () => true,
     Pending: (e) => e.status === 'Pending',
@@ -60,7 +63,7 @@ import { requestMedicalUpdate } from '../requestUpdate.js';
     { head: 'Seafarer', cell: (e) => <Person e={e} /> },
     {
       head: 'Patient Code',
-      cell: (e) => e.patientCode || `PT-${e.ref}`,
+      cell: (e) => codeOf(e),
       className: 'nowrap'
     },
     { head: 'Received', cell: (e) => stamp(e.receivedMs), className: 'nowrap' },
@@ -155,7 +158,7 @@ function useOpenBilling() {
                   <div className="row" key={`${e.ref}:${v.n}`}>
                     <div>
                       <div className="strong">{e.name}</div>
-                      <div className="meta">{e.ref}, clinic visit {v.n}</div>
+                      <div className="meta">{codeOf(e)}, clinic visit {v.n}</div>
                       <div className="meta">{stamp(v.billingMs)}</div>
                     </div>
                     <button className="link" disabled={!!busyKey} onClick={() => open(e, v)}>
@@ -180,7 +183,7 @@ function useOpenBilling() {
     const [q, setQ] = useState('');
     const needle = q.trim().toLowerCase();
     const list = bills.filter(
-      ({ e, v }) => !needle || `${e.name} ${e.ref} ${e.vessel} ${v.billing}`.toLowerCase().includes(needle),
+      ({ e, v }) => !needle || `${e.name} ${e.ref} ${e.patientCode || ''} ${e.vessel} ${v.billing}`.toLowerCase().includes(needle),
     );
 
     return (
@@ -188,7 +191,7 @@ function useOpenBilling() {
         <Intro title="Billing statements" sub="One billing statement per clinic visit, sent by the clinic after the medical report." />
         <div className="toolbar">
           <Field label="Search" className="grow">
-            <input type="search" value={q} placeholder="Search name, reference or vessel" onChange={(ev) => setQ(ev.target.value)} />
+            <input type="search" value={q} placeholder="Search name, patient code or vessel" onChange={(ev) => setQ(ev.target.value)} />
           </Field>
         </div>
         <Card flush>
@@ -196,7 +199,7 @@ function useOpenBilling() {
             key={needle}
             columns={[
               { head: 'Seafarer', cell: ({ e }) => <Person e={e} /> },
-              { head: 'Reference', cell: ({ e }) => e.ref, className: 'nowrap' },
+              { head: 'Patient Code', cell: ({ e }) => codeOf(e), className: 'nowrap' },
               { head: 'Clinic visit', cell: ({ v }) => `Visit ${v.n}, ${v.label}` },
               { head: 'Received', cell: ({ v }) => stamp(v.billingMs), className: 'nowrap' },
               { head: 'Billing statement', cell: ({ v }) => v.billing },
@@ -232,7 +235,7 @@ function useOpenBilling() {
   const [requestingId, setRequestingId] = useState(null);
   const needle = q.trim().toLowerCase();
   const list = mine.filter(
-    (e) => GROUPS[g](e) && (!needle || `${e.name} ${e.vessel} ${e.ref}`.toLowerCase().includes(needle)),
+    (e) => GROUPS[g](e) && (!needle || `${e.name} ${e.vessel} ${e.ref} ${e.patientCode || ''}`.toLowerCase().includes(needle)),
   );
     
     const onRequestUpdate = async (e) => {
@@ -266,7 +269,7 @@ function useOpenBilling() {
         </Intro>
         <div className="toolbar">
           <Field label="Search" className="grow">
-            <input type="search" value={q} placeholder="Search name, vessel or reference" onChange={(ev) => setQ(ev.target.value)} />
+            <input type="search" value={q} placeholder="Search name, vessel or patient code" onChange={(ev) => setQ(ev.target.value)} />
           </Field>
           <Field label="Show">
             <Select value={g} onChange={setG} options={Object.keys(GROUPS)} />
@@ -388,7 +391,7 @@ function useOpenBilling() {
       // The same seafarer on the same vessel is already open: this is blocked.
       if (exactDuplicate) {
         setErrors({
-          submit: `${exactDuplicate.name} on ${exactDuplicate.vessel} already has an open endorsement (PT-${exactDuplicate.ref}). Open that record instead of sending a new one.`,
+          submit: `${exactDuplicate.name} on ${exactDuplicate.vessel} already has an open endorsement (${codeOf(exactDuplicate)}). Open that record instead of sending a new one.`,
         });
         return;
       }
@@ -405,7 +408,7 @@ function useOpenBilling() {
         const { confirm, ...data } = cleanEndorsement(f);
         const endorsement = await createEndorsement(data, referralFile);
         dispatch({ type: 'logAction', action: 'Submitted endorsement', id: endorsement.ref, note: `Patient: ${data.name} · ${data.vessel}` });
-        reset('m.submitted', { id: endorsement.ref });
+        reset('m.submitted', { id: endorsement.ref, code: endorsement.patientCode });
       } catch (error) {
         console.error('Endorsement submission failed:', error);
         if (error.code === 'permission-denied') {
@@ -517,9 +520,11 @@ function useOpenBilling() {
 
   /** Confirmation after submitting an endorsement. */
 
-  export function Submitted({ id }) {
+  export function Submitted({ id, code }) {
     const { nav, reset } = useNav();
-    
+    const { state } = useStore();
+    // The code comes from the submission; if the page is reopened, it is looked up from the record.
+    const patientCode = code || state.endorsements.find((e) => e.ref === id)?.patientCode || id;
 
     return (
       <Shell title="Submitted" tab="m.list">
@@ -535,7 +540,7 @@ function useOpenBilling() {
           </p>
 
           <div className="meta">Patient Code</div>
-          <div className="ref">{`PT-${id}`}</div>
+          <div className="ref">{patientCode}</div>
 
           <div className="card-foot" style={{ justifyContent: 'center' }}>
             <button
