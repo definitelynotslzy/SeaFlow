@@ -32,6 +32,9 @@ import { saveBreakGlass } from "../accessSettings.js";
 import { uploadFile } from '../supabase.js';
 import { saveVisit, saveBilling } from '../visits.js';
 
+/** The patient code people see (SFP-00001). Older records without one show their record ID. */
+const codeOf = (e) => e?.patientCode || e?.ref || '';
+
 const NETWORK_TEXT = {
   idle: 'Checking the clinic network…',
   checking: 'Checking the clinic network…',
@@ -73,7 +76,7 @@ function useListFilter(list, extra) {
       (!agency || e.agencyId === agency) &&
       (!day || dayOf(e.receivedMs) === day) &&
       (!needle ||
-        `${e.name} ${e.ref} ${e.vessel || ''} ${e.position || ''} ${agencyName(state, e.agencyId)}`.toLowerCase().includes(needle)),
+        `${e.name} ${e.ref} ${e.patientCode || ''} ${e.vessel || ''} ${e.position || ''} ${agencyName(state, e.agencyId)}`.toLowerCase().includes(needle)),
   );
   const ui = (
     <div className="toolbar">
@@ -257,7 +260,7 @@ const accept = async (e, cash) => {
               compact
               cols
               items={[
-                ['Patient Code', e.ref],
+                ['Patient Code', codeOf(e)],
                 ['Received', stamp(e.receivedMs)],
                 ['Can come to the clinic', fmtDate(e.visitDate)],
                 ['Case', e.case],
@@ -294,7 +297,7 @@ const accept = async (e, cash) => {
       {cashFor && (
         <Modal
           title={`Accept ${cashFor.name} on a cash basis?`}
-          sub={`${cashFor.ref}, ${agencyName(state, cashFor.agencyId)}`}
+          sub={`${codeOf(cashFor)}, ${agencyName(state, cashFor.agencyId)}`}
           onClose={() => setCashFor(null)}
           footer={(
             <>
@@ -391,7 +394,7 @@ function VisitDialog({ e, onClose }) {
   return (
     <Modal
       title={`Clinic visit ${next}`}
-      sub={`${e.name}, ${e.ref}`}
+      sub={`${e.name}, ${codeOf(e)}`}
       onClose={busy ? () => {} : onClose}
       footer={(
         <>
@@ -476,7 +479,7 @@ const active = state.endorsements
                 compact
                 cols
                 items={[
-                  ['Patient Code', e.ref],
+                  ['Patient Code', codeOf(e)],
                   ['Received', stamp(e.receivedMs)],
                   ['Clinic visits', last ? String(visits.length) : 'None yet'],
                   [last ? 'Last visit' : 'Expected', last ? stamp(last.ms) : fmtDate(e.visitDate)],
@@ -566,7 +569,7 @@ function BillingCard({ e, v }) {
         <div>
           <div className="card-name">{e.name}</div>
           <div className="meta">{agencyName(state, e.agencyId)}</div>
-          <div className="meta">{e.ref} · Clinic visit {v.n} · {v.label}</div>
+          <div className="meta">{codeOf(e)} · Clinic visit {v.n} · {v.label}</div>
         </div>
         <div className="chips">
           {e.cashBasis && <Chip>Cash basis</Chip>}
@@ -610,7 +613,7 @@ export function Billing() {
   const items = billingItems(state).filter(
     ({ e, v }) =>
       !needle ||
-      `${e.name} ${e.ref} ${e.vessel || ''} ${agencyName(state, e.agencyId)} ${v.billing || ''}`.toLowerCase().includes(needle),
+      `${e.name} ${e.ref} ${e.patientCode || ''} ${e.vessel || ''} ${agencyName(state, e.agencyId)} ${v.billing || ''}`.toLowerCase().includes(needle),
   );
   const toSend = items.filter((i) => !i.v.billing).sort((a, b) => a.v.ms - b.v.ms); // oldest visit first
   const sent = items.filter((i) => i.v.billing).sort((a, b) => b.v.billingMs - a.v.billingMs);
@@ -642,7 +645,7 @@ export function Billing() {
             key={`s:${needle}`}
             columns={[
               { head: 'Patient', cell: ({ e }) => <><span className="strong">{e.name}</span><span className="meta">{agencyName(state, e.agencyId)}</span></> },
-              { head: 'Patient Code', cell: ({ e }) => e.ref, className: 'nowrap' },
+              { head: 'Patient Code', cell: ({ e }) => codeOf(e), className: 'nowrap' },
               { head: 'Clinic visit', cell: ({ v }) => `Visit ${v.n}, ${v.label}` },
               { head: 'Sent', cell: ({ v }) => stamp(v.billingMs), className: 'nowrap' },
               { head: 'Sent by', cell: ({ v }) => v.billingBy },
@@ -686,7 +689,7 @@ const base = state.endorsements.filter(
           columns={[
             { head: 'Patient', cell: (e) => <Person e={e} /> },
             { head: 'Manning agency', cell: (e) => agencyName(state, e.agencyId) },
-            { head: 'Patient Code', cell: (e) => e.ref, className: 'nowrap' },
+            { head: 'Patient Code', cell: (e) => codeOf(e), className: 'nowrap' },
             { head: 'Received', cell: (e) => stamp(e.receivedMs), className: 'nowrap' },
             {
               head: 'Status',
@@ -733,7 +736,7 @@ export function PatientOverview({ id }) {
 
   return (
     <Shell title="Patient overview" back tab="s.dash">
-      <Intro title={e.name} sub={`${e.ref}, ${agent}`}>
+      <Intro title={e.name} sub={`${codeOf(e)}, ${agent}`}>
         {canAsk && (
           <button className="btn primary" onClick={() => nav('s.breakglass', { id })}>
             <Icon name="lock" size={16} /> Request more access
@@ -850,7 +853,7 @@ export function BreakGlass({ id }) {
 
   return (
     <Shell title="Break-glass access" back tab="s.dash">
-      <Intro title="Request full access" sub={`For ${e.name}, ${e.ref}`} />
+      <Intro title="Request full access" sub={`For ${e.name}, ${codeOf(e)}`} />
       <Card className="narrow">
         <div className="form">
           <Note tone="amber" icon="alert" title={`Access lasts ${minutes} minutes`}>
