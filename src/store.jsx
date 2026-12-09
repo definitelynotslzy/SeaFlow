@@ -1101,5 +1101,8 @@ useEffect(() => {
   );
 }
 
+/** The patient code to show for an endorsement ID (falls back to the ID for old records). */
+export const codeOf = (state, id) =>
+  state.endorsements.find((e) => e.ref === id)?.patientCode || id;
 
 export const useStore = () => useContext(StoreCtx);
