@@ -1,7 +1,7 @@
 import {
   doc,
   collection,
-  writeBatch,
+  runTransaction,
   serverTimestamp,
 } from "firebase/firestore";
 
@@ -9,6 +9,12 @@ import { auth, db } from "./firebase.js";
 import { endorsementErrors, cleanEndorsement } from "./validators.js";
 import { splitEndorsement } from "./patientDetails.js";
 import { uploadFile } from "./supabase.js";
+
+/** 1 -> "SFP-00001". Keeps growing past 99999 (SFP-100000). */
+export const formatPatientCode = (n) => `SFP-${String(n).padStart(5, "0")}`;
+
+// Holds { next: <number> }: the number the next endorsement will get.
+const counterRef = doc(db, "counters", "patients");
 
 export async function createEndorsement(form, referralFile) {
   const user = auth.currentUser;
@@ -33,33 +39,45 @@ export async function createEndorsement(form, referralFile) {
 
   const endorsementRef = doc(collection(db, "endorsements"));
   const now = Date.now();
-  const patientCode = `PT-${endorsementRef.id}`;
 
   // Upload the referral letter first. The gateway only needs an approved agency,
-  // because the endorsement does not exist yet.
+  // because the endorsement does not exist yet. This stays outside the transaction,
+  // which may run more than once.
   const letter = await uploadFile(referralFile, { kind: "referral", ref: endorsementRef.id });
 
-  const endorsement = {
-    ...cleanForm,
-    referral: letter.path,          // storage path replaces the file name
-    referralName: referralFile.name, // required string field in `patientDetails`
-    ref: endorsementRef.id,
-    patientCode,
-    agencyId: user.uid,
-    status: "Pending",
-    receivedMs: now,
-    timeline: [{ label: "Received", ms: now }],
-    turnaroundMin: null,
-    cashBasis: false,
-    updateRequested: false,
-    createdAt: serverTimestamp(),
-  };
+  let endorsement;
 
-  const { open, details } = splitEndorsement(endorsement);
-  const batch = writeBatch(db);
-  batch.set(endorsementRef, open);
-  batch.set(doc(db, "patientDetails", endorsementRef.id), { ...details, agencyId: user.uid });
-  await batch.commit();
+  // A transaction, so two agencies submitting at the same moment never get the same number.
+  // Firestore retries it automatically if the counter changed in between.
+  await runTransaction(db, async (tx) => {
+    const counter = await tx.get(counterRef);
+    if (!counter.exists()) {
+      throw new Error("Patient numbering is not set up yet. Contact the clinic.");
+    }
+    const patientNo = counter.data().next;
+
+    endorsement = {
+      ...cleanForm,
+      referral: letter.path,          // storage path replaces the file name
+      referralName: referralFile.name, // required string field in `patientDetails`
+      ref: endorsementRef.id,         // internal key: links patientDetails, break-glass, audit log
+      patientNo,                      // the running number, e.g. 12
+      patientCode: formatPatientCode(patientNo), // what people see, e.g. SFP-00012
+      agencyId: user.uid,
+      status: "Pending",
+      receivedMs: now,
+      timeline: [{ label: "Received", ms: now }],
+      turnaroundMin: null,
+      cashBasis: false,
+      updateRequested: false,
+      createdAt: serverTimestamp(),
+    };
+
+    const { open, details } = splitEndorsement(endorsement);
+    tx.update(counterRef, { next: patientNo + 1 });
+    tx.set(endorsementRef, open);
+    tx.set(doc(db, "patientDetails", endorsementRef.id), { ...details, agencyId: user.uid });
+  });
 
   return {
     ...endorsement,
