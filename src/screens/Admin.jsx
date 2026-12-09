@@ -1134,25 +1134,54 @@ export function AllEndorsements() {
 }
 
 /** Reports. */
+/** Reports. */
 export function Reports() {
   const { state } = useStore();
+  const { requests: firebaseRequests, loading: loadingAgencies } = useAgencyRequests();
   const [days, setDays] = useState(30);
   const now = Date.now();
-  const all = state.endorsements;
-  const recent = all.filter((e) => e.receivedMs >= now - days * DAY);
-  const cash = recent.length ? Math.round((recent.filter((e) => e.cashBasis).length / recent.length) * 100) : 0;
+
+  const toMs = (val) => {
+    if (typeof val === 'number') return val;
+    if (val?.toMillis) return val.toMillis();
+    if (typeof val?.seconds === 'number') return val.seconds * 1000;
+    return 0;
+  };
+
+  const all = (state.endorsements ?? []).map((e) => ({
+    ...e,
+    _receivedMs: toMs(e.receivedMs),
+  }));
+
+  const recent = all.filter((e) => e._receivedMs >= now - days * DAY);
+  const cash = recent.length
+    ? Math.round((recent.filter((e) => e.cashBasis).length / recent.length) * 100)
+    : 0;
   const inTreatment = all.filter((e) => IN_PROGRESS.includes(e.status)).length;
   const pending = all.filter((e) => e.status === 'Pending').length;
 
   // Endorsements received on each of the last 14 calendar days.
   const bars = Array.from({ length: 14 }, (_, i) => {
-    const label = dayOf(now - (13 - i) * DAY);
-    return all.filter((e) => dayOf(e.receivedMs) === label && e.receivedMs > now - 15 * DAY).length;
+    const ms = now - (13 - i) * DAY;
+    const label = dayOf(ms);
+    return all.filter((e) => e._receivedMs > 0 && dayOf(e._receivedMs) === label && e._receivedMs > now - 15 * DAY).length;
   });
   const peak = Math.max(1, ...bars);
 
-  const byAgency = state.agencies
-    .filter((a) => a.status !== 'Pending')
+  // Merge Firestore agencies with any fallback agencies from state, excluding Pending/Rejected.
+  const agencyMap = new Map();
+  for (const a of state.agencies ?? []) {
+    if (a.status !== 'Pending' && a.status !== 'Rejected') {
+      agencyMap.set(a.id, { ...a, name: a.agencyName || a.name || a.id });
+    }
+  }
+  for (const a of firebaseRequests ?? []) {
+    if (a.status !== 'Pending' && a.status !== 'Rejected') {
+      agencyMap.set(a.id, { ...agencyMap.get(a.id), ...a, name: a.agencyName || a.name || a.id });
+    }
+  }
+
+  const byAgency = [...agencyMap.values()]
     .map((a) => {
       const own = all.filter((e) => e.agencyId === a.id);
       return {
@@ -1178,7 +1207,7 @@ export function Reports() {
         <Stat value={`${cash}%`} label="On a cash basis" />
         <Stat value={inTreatment} label="In treatment now" tone="teal" />
         <Stat value={pending} label="Pending now" tone="amber" />
-        <Stat value={state.breakGlass.length} label="Break-glass requests" tone="red" />
+        <Stat value={(state.breakGlass ?? []).length} label="Break-glass requests" tone="red" />
       </div>
 
       <div className="split even section">
@@ -1202,6 +1231,7 @@ export function Reports() {
             ]}
             rows={byAgency}
             rowKey={(r) => r.a.id}
+            empty={loadingAgencies ? 'Loading agencies...' : 'No agencies found.'}
           />
         </Card>
       </div>
