@@ -1239,6 +1239,209 @@ export function Reports() {
   );
 }
 
+/** Dedicated admin page for managing break-glass grants and staff privileges. */
+export function BreakGlassManager() {
+  const { state, dispatch } = useStore();
+  const { nav, reset, toast } = useNav();
+
+  const [statusFilter, setStatusFilter] = useState('');
+  const [staffFilter, setStaffFilter] = useState('');
+  const [q, setQ] = useState('');
+  const [withdrawing, setWithdrawing] = useState(null);
+  const [busyUid, setBusyUid] = useState('');
+
+  const grants = state.breakGlass ?? [];
+  const now = Date.now();
+
+  const isActiveGrant = (b) => b.expires > now && !b.endReason;
+  const activeCount = grants.filter(isActiveGrant).length;
+  const newCount = grants.filter((b) => b.status === 'New').length;
+  const flaggedCount = grants.filter((b) => b.status === 'Flagged').length;
+
+  const staffOptions = [
+    ...new Map(
+      grants
+        .filter((b) => b.uid || b.by)
+        .map((b) => [b.uid || b.by, { value: b.uid || b.by, label: b.by || b.uid }])
+    ).values(),
+  ];
+
+  const needle = q.trim().toLowerCase();
+  const filtered = grants.filter((b) => {
+    const active = isActiveGrant(b);
+    if (statusFilter === 'active' && !active) return false;
+    if (statusFilter === 'expired' && active) return false;
+    if (['New', 'Reviewed', 'Flagged'].includes(statusFilter) && b.status !== statusFilter) return false;
+    if (staffFilter && (b.uid || b.by) !== staffFilter) return false;
+    if (
+      needle &&
+      !`${b.by || ''} ${b.ref || ''} ${b.reason || ''} ${b.note || ''} ${b.reviewNote || ''}`
+        .toLowerCase()
+        .includes(needle)
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const restorePrivilege = async (b) => {
+    if (!b.uid || busyUid) return;
+    setBusyUid(b.uid);
+    try {
+      await setBreakGlassPrivilege(b.uid, true, '');
+      dispatch({ type: 'logAction', action: 'Restored break-glass', note: b.by || b.uid });
+      toast(`Break-glass restored for ${b.by || 'staff member'}`);
+    } catch (err) {
+      console.error('Restore break-glass failed:', err);
+      if (err.code === 'permission-denied') {
+        dispatch({ type: 'logDenied', detail: 'Firebase refused to restore a break-glass privilege' });
+      }
+      toast('Unable to restore break-glass privilege.');
+    } finally {
+      setBusyUid('');
+    }
+  };
+
+  return (
+    <Shell title="Break-glass management" back tab="a.overview">
+      <Intro
+        title="Break-glass management"
+        sub="Monitor emergency outside-network access windows, review requests, and manage staff break-glass privileges."
+      >
+        <button className="btn" onClick={() => reset('a.audit')}>Open audit log</button>
+      </Intro>
+
+      <div className="stats">
+        <Stat solid tone="teal" icon="lock" value={activeCount} label="Active windows now" />
+        <Stat solid tone="amber" icon="inbox" value={newCount} label="Awaiting review" />
+        <Stat solid tone="red" icon="alert" value={flaggedCount} label="Flagged requests" />
+        <Stat solid tone="blue" icon="clock" value={grants.length} label="Total recorded grants" />
+      </div>
+
+      <div className="toolbar section">
+        <Field label="Search" className="grow">
+          <input
+            type="search"
+            value={q}
+            maxLength={100}
+            placeholder="Search staff name, record ref, reason or note"
+            onChange={(ev) => setQ(ev.target.value)}
+          />
+        </Field>
+        <Field label="Window / review status">
+          <Select
+            clearable
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: '', label: 'All statuses' },
+              { value: 'active', label: 'Active window' },
+              { value: 'expired', label: 'Ended / expired' },
+              { value: 'New', label: 'Review: New' },
+              { value: 'Reviewed', label: 'Review: Reviewed' },
+              { value: 'Flagged', label: 'Review: Flagged' },
+            ]}
+          />
+        </Field>
+        <Field label="Staff member">
+          <Select
+            clearable
+            value={staffFilter}
+            onChange={setStaffFilter}
+            options={[{ value: '', label: 'All staff' }, ...staffOptions]}
+          />
+        </Field>
+      </div>
+
+      <Card flush title="Break-glass grants">
+        <Table
+          key={`${statusFilter}:${staffFilter}:${needle}`}
+          columns={[
+            {
+              head: 'Staff & Record',
+              cell: (b) => (
+                <>
+                  <span className="strong">{b.by} · {b.ref}</span>
+                  <span className="meta">Requested {stamp(b.ms)} ({b.minutes}m window)</span>
+                </>
+              ),
+            },
+            {
+              head: 'Reason & Note',
+              cell: (b) => (
+                <>
+                  <span>{b.reason || '—'}</span>
+                  {b.note && <span className="meta">Note: {b.note}</span>}
+                  {b.reviewNote && <span className="meta">Review note: {b.reviewNote}</span>}
+                </>
+              ),
+            },
+            {
+              head: 'Window state',
+              cell: (b) => (
+                <>
+                  <Chip tone={isActiveGrant(b) ? 'teal' : 'slate'}>
+                    {isActiveGrant(b) ? 'Active' : 'Ended'}
+                  </Chip>
+                  <span className="meta">{grantState(b)}</span>
+                </>
+              ),
+            },
+            {
+              head: 'Review',
+              cell: (b) => (
+                <Chip tone={b.status === 'Flagged' ? 'red' : b.status === 'Reviewed' ? 'green' : 'amber'}>
+                  {b.status || 'New'}
+                </Chip>
+              ),
+            },
+            {
+              head: '',
+              stop: true,
+              className: 'right',
+              cell: (b) => (
+                <div className="actions">
+                  <button className="btn sm" onClick={() => nav('a.bg', { id: b.id })}>
+                    Review
+                  </button>
+                  {b.uid && (
+                    <button
+                      className="btn sm danger"
+                      onClick={() => setWithdrawing({ id: b.uid, name: b.by })}
+                    >
+                      Withdraw privilege
+                    </button>
+                  )}
+                  {b.uid && (
+                    <button
+                      className="btn sm"
+                      disabled={busyUid === b.uid}
+                      onClick={() => restorePrivilege(b)}
+                    >
+                      {busyUid === b.uid ? 'Restoring…' : 'Restore privilege'}
+                    </button>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+          rows={filtered}
+          rowKey={(b) => b.id}
+          onRow={(b) => nav('a.bg', { id: b.id })}
+          empty="No break-glass grants match the current filters."
+        />
+      </Card>
+
+      {withdrawing && (
+        <WithdrawBreakGlass
+          user={withdrawing}
+          onClose={() => setWithdrawing(null)}
+        />
+      )}
+    </Shell>
+  );
+}
+
 /** Break-glass review. */
 export function BreakGlassReview({ id }) {
   const { state, dispatch } = useStore();
