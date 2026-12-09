@@ -136,6 +136,7 @@ const requests = firebaseRequests.filter(
     <Shell title="Admin dashboard" tab="a.overview">
       <Intro title="Clinic at a glance" sub="Endorsement volume, access alerts and agency requests.">
         <button className="btn" onClick={() => nav('a.all')}>All endorsements</button>
+        <button className="btn" onClick={() => nav('a.breakglass')}>Break-glass</button>
         <button className="btn" onClick={() => nav('a.reports')}>Reports</button>
       </Intro>
 
