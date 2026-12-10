@@ -1,14 +1,13 @@
-// Signed-out screens: sign in, agency registration, agency password reset.
+// Signed-out screens: sign in, agency registration, forgot password.
 import { useEffect, useState } from 'react';
 import { useStore } from '../store.jsx';
-import { Shell, Field, Select, Note, Icon, useNav } from '../ui.jsx';
+import { Shell, Field, Note, Icon, useNav } from '../ui.jsx';
 import { loginClinicUser } from "../adminAuth.js";
 import { createAgencyRequest } from "../createAgencyRequest.js";
 import { loginAgency } from "../agencyAuth.js";
 import { writeSignInFailure } from "../auditLog.js";
 import {
-  LIMITS, AGENCY_RULES, agencyRequestErrors, agencyKey, passwordError, confirmError, codeError, digitsOnly,
-  friendlyError,
+  LIMITS, AGENCY_RULES, agencyRequestErrors, agencyKey, confirmError, friendlyError,
 } from '../validators.js';
 
 /** Counts down the seconds left until `until` (a time in ms), then stays at 0. */
@@ -302,148 +301,28 @@ export function RequestSubmitted({ name }) {
   );
 }
 
-const maskEmail = (email) => email.replace(/^(.).*(@.*)$/, '$1•••••$2');
-const maskPhone = (phone) => `•••• ••• ${phone.replace(/\D/g, '').slice(-4)}`;
-
 /**
- * Password reset.
- * Manning agencies verify with a 6-digit code sent to the authorized person's
- * email or mobile number. Clinic staff ask the clinic admin instead.
- * The code works for a limited time and a limited number of tries.
+ * Forgot password.
+ * Passwords are reset by the clinic admin (Manage → Users for clinic staff, Manage → Agencies
+ * for manning agencies), who gives the person a new temporary password. Sign-in emails are
+ * internal (username@seaflow.example.com), so no reset message can be sent by email.
  */
-export function ForgotPassword({ role = 'agency', username: initial = '' }) {
-  const { state, dispatch } = useStore();
-  const { back, reset, toast } = useNav();
-  const [step, setStep] = useState(1);
-  const [username, setUsername] = useState(initial);
-  const [channel, setChannel] = useState('email');
-  const [sent, setSent] = useState(null); // { code, to, expires, tries }
-  const [resendAt, setResendAt] = useState(0);
-  const [code, setCode] = useState('');
-  const [password, setPassword] = useState('');
-  const [again, setAgain] = useState('');
-  const [errors, setErrors] = useState({});
-  const wait = useCountdown(resendAt);
-
-  if (role !== 'agency') {
-    return (
-      <Shell title="Forgot password" back>
-        <h2>Ask the clinic admin</h2>
-        <p className="lead">
-          Clinic staff and admin passwords are reset by the clinic admin under Manage, Users. The admin will give
-          you a new temporary password.
-        </p>
-        <button className="btn primary block" onClick={back}>Back to sign in</button>
-      </Shell>
-    );
-  }
-
-  const agency = state.agencies.find((a) => a.username === username.trim().toLowerCase());
-
-  const sendCode = (ev) => {
-    ev?.preventDefault();
-    if (wait) return undefined;
-    if (!username.trim()) return setErrors({ username: 'Enter your agency username.' });
-    if (!agency) return setErrors({ username: 'No manning agency account uses that username. Clinic staff and admin should ask the clinic admin to reset their password.' });
-    // Demo only: a real system sends this by email or SMS and never shows it on screen.
-    const fresh = String(Math.floor(100000 + Math.random() * 900000));
-    setSent({
-      code: fresh,
-      to: channel === 'email' ? maskEmail(agency.authorized.email) : maskPhone(agency.authorized.contact),
-      expires: Date.now() + LIMITS.codeMinutes * 60e3,
-      tries: 0,
-    });
-    setResendAt(Date.now() + LIMITS.resendSeconds * 1000);
-    setErrors({});
-    setCode('');
-    return setStep(2);
-  };
-
-  const used = sent && sent.tries >= LIMITS.codeAttempts;
-
-  const save = (ev) => {
-    ev.preventDefault();
-    if (used) return setErrors({ code: 'Too many wrong codes. Send a new code to continue.' });
-    if (Date.now() > sent.expires) return setErrors({ code: `That code has expired. Codes last ${LIMITS.codeMinutes} minutes. Send a new code.` });
-
-    const e = {};
-    if (codeError(code)) e.code = codeError(code);
-    const pw = passwordError(password, { username: agency.username, previous: agency.password });
-    if (pw) e.password = pw;
-    const match = confirmError(password, again);
-    if (match) e.again = match;
-    if (Object.keys(e).length) return setErrors(e);
-
-    if (code !== sent.code) {
-      const tries = sent.tries + 1;
-      const left = LIMITS.codeAttempts - tries;
-      setSent({ ...sent, tries });
-      return setErrors({
-        code: left > 0
-          ? `That code is not correct. ${left} ${left === 1 ? 'try' : 'tries'} left.`
-          : 'Too many wrong codes. Send a new code to continue.',
-      });
-    }
-
-    dispatch({ type: 'resetAgencyPassword', username: agency.username, password });
-    toast('Password changed. Sign in with your new password.');
-    return reset('signin');
-  };
-
-  const clear = (k) => { if (errors[k]) setErrors({ ...errors, [k]: undefined }); };
+export function ForgotPassword({ username = '' }) {
+  const { back } = useNav();
+  const name = username.trim();
 
   return (
     <Shell title="Forgot password" back>
-      <h2>Reset agency password</h2>
-      {step === 1 ? (
-        <>
-          <p className="lead">We send a verification code to the authorized person on your agency account.</p>
-          <form className="form" onSubmit={sendCode} noValidate>
-            <Field label="Agency username" error={errors.username}>
-              <input type="text" value={username} maxLength={LIMITS.username.max} autoCapitalize="none" spellCheck={false}
-                autoComplete="username" onChange={(ev) => { setUsername(ev.target.value); clear('username'); }} />
-            </Field>
-            <Field label="Send the code to">
-              <Select
-                value={channel}
-                onChange={setChannel}
-                options={[{ value: 'email', label: 'Email address' }, { value: 'sms', label: 'Mobile number' }]}
-              />
-            </Field>
-            <button className="btn primary block" disabled={wait > 0}>
-              {wait > 0 ? `Send another code in ${wait}s` : 'Send verification code'}
-            </button>
-          </form>
-        </>
-      ) : (
-        <>
-          <p className="lead">A 6-digit code was sent to {sent.to}. It works for {LIMITS.codeMinutes} minutes.</p>
-          <form className="form" onSubmit={save} noValidate>
-            <Note tone="amber" icon="alert" title="Demo only">
-              No real message is sent in this prototype. Your code is {sent.code}.
-            </Note>
-            <Field label="Verification code" error={errors.code}>
-              <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code" maxLength={6} value={code}
-                disabled={used}
-                onChange={(ev) => { setCode(digitsOnly(ev.target.value, 6)); clear('code'); }} />
-            </Field>
-            <Field label="New password" error={errors.password} hint="At least 8 characters, with a letter and a number.">
-              <input type="password" value={password} maxLength={LIMITS.password.max} autoComplete="new-password"
-                onChange={(ev) => { setPassword(ev.target.value); clear('password'); }}
-                onBlur={() => password && setErrors({ ...errors, password: passwordError(password, { username: agency.username, previous: agency.password }) || undefined })} />
-            </Field>
-            <Field label="Confirm new password" error={errors.again}>
-              <input type="password" value={again} maxLength={LIMITS.password.max} autoComplete="new-password"
-                onChange={(ev) => { setAgain(ev.target.value); clear('again'); }}
-                onBlur={() => again && setErrors({ ...errors, again: confirmError(password, again) || undefined })} />
-            </Field>
-            <button className="btn primary block" disabled={used}>Change password</button>
-            <button type="button" className="btn block" disabled={wait > 0} onClick={() => sendCode()}>
-              {wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}
-            </button>
-          </form>
-        </>
-      )}
+      <h2>Ask the clinic admin</h2>
+      <p className="lead">
+        Passwords for manning agencies and clinic staff are reset by the clinic admin. Contact NGC Medical
+        Specialists Clinic{name ? <> and give your username (<span className="strong">{name}</span>)</> : ' and give your username'}.
+        The admin will give you a new temporary password, and any device still signed in to the account is signed out.
+      </p>
+      <Note tone="teal" icon="alert">
+        For your security, the clinic gives a new agency password only to the agency&apos;s authorized person.
+      </Note>
+      <button className="btn primary block" onClick={back}>Back to sign in</button>
     </Shell>
   );
 }
