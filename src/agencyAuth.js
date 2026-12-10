@@ -68,6 +68,7 @@ export async function loginAgency(username, password) {
       role: "agency",
       name: agency.agencyName,
       agencyId: credential.user.uid
+      mustChangePassword: agency.mustChangePassword === true
     };
 
   } catch (error) {
