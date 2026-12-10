@@ -72,6 +72,8 @@ export default async function handler(req, res) {
     // 3. Set the password and sign the account out everywhere.
     await adminAuth().updateUser(uid, { password });
     await adminAuth().revokeRefreshTokens(uid);
+        // They must choose their own password at the next sign-in.
+    await db.doc(staffSnap.exists ? `users/${uid}` : `agencyRequests/${uid}`).update({ mustChangePassword: true });
 
     return res.status(200).json({ ok: true, name: target.name, kind: target.kind });
   } catch (error) {
