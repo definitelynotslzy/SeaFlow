@@ -7,8 +7,11 @@ import { createAgencyRequest } from "../createAgencyRequest.js";
 import { loginAgency } from "../agencyAuth.js";
 import { writeSignInFailure } from "../auditLog.js";
 import {
-  LIMITS, AGENCY_RULES, agencyRequestErrors, agencyKey, confirmError, friendlyError,
+  LIMITS, AGENCY_RULES, agencyRequestErrors, agencyKey, passwordError, confirmError, friendlyError,
 } from '../validators.js';
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
+import { doc, updateDoc } from 'firebase/firestore';
+import { auth, db } from '../firebase.js';
 
 /** Counts down the seconds left until `until` (a time in ms), then stays at 0. */
 function useCountdown(until) {
@@ -323,6 +326,82 @@ export function ForgotPassword({ username = '' }) {
         For your security, the clinic gives a new agency password only to the agency&apos;s authorized person.
       </Note>
       <button className="btn primary block" onClick={back}>Back to sign in</button>
+    </Shell>
+  );
+}
+
+/**
+ * Shown after the clinic admin set a temporary password (a reset, or a new staff account).
+ * The person must choose their own password before using SeaFlow, so the admin never knows it.
+ */
+export function SetOwnPassword() {
+  const { state, dispatch } = useStore();
+  const { toast } = useNav();
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const { role, name } = state.session;
+
+  const save = async (ev) => {
+    ev.preventDefault();
+    if (saving) return;
+    const user = auth.currentUser;
+    const username = (user?.email || '').split('@')[0];
+
+    const e = {};
+    if (!current) e.current = 'Enter the temporary password from the clinic.';
+    const pw = passwordError(password, { username });
+    if (pw) e.password = pw;
+    else if (password === current) e.password = 'Choose a password different from the temporary one.';
+    const match = confirmError(password, again);
+    if (match) e.again = match;
+    setErrors(e);
+    if (Object.keys(e).length) return;
+
+    setSaving(true);
+    try {
+      // Firebase asks for the current password again before it allows a change.
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, current));
+      await updatePassword(user, password);
+      await updateDoc(doc(db, role === 'agency' ? 'agencyRequests' : 'users', user.uid), { mustChangePassword: false });
+      dispatch({ type: 'logAction', action: 'Changed own password', note: name });
+      dispatch({ type: 'passwordChanged' });
+      toast('Password changed. Use your new password from now on.');
+    } catch (err) {
+      console.error('Password change failed:', err);
+      const wrong = ['auth/invalid-credential', 'auth/wrong-password'].includes(err.code);
+      setErrors(wrong
+        ? { current: 'That is not the temporary password from the clinic.' }
+        : { form: friendlyError(err, 'Your password could not be changed. Try again.') });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Shell title="Set your password">
+      <h2>Choose your own password</h2>
+      <p className="lead">
+        The clinic admin gave you a temporary password. Choose your own before continuing. Only you will know it.
+      </p>
+      <form className="form" onSubmit={save} noValidate>
+        <Field label="Temporary password *" error={errors.current}>
+          <input type="password" value={current} maxLength={LIMITS.password.max} autoComplete="current-password"
+            onChange={(ev) => { setCurrent(ev.target.value); setErrors({}); }} />
+        </Field>
+        <Field label="New password *" error={errors.password} hint="At least 8 characters, with a letter and a number.">
+          <input type="password" value={password} maxLength={LIMITS.password.max} autoComplete="new-password"
+            onChange={(ev) => { setPassword(ev.target.value); setErrors({}); }} />
+        </Field>
+        <Field label="Confirm new password *" error={errors.again}>
+          <input type="password" value={again} maxLength={LIMITS.password.max} autoComplete="new-password"
+            onChange={(ev) => { setAgain(ev.target.value); setErrors({}); }} />
+        </Field>
+        {errors.form && <Note tone="red" icon="alert">{errors.form}</Note>}
+        <button className="btn primary block" disabled={saving}>{saving ? 'Saving…' : 'Save my password'}</button>
+      </form>
     </Shell>
   );
 }
