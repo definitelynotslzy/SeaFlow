@@ -15,6 +15,7 @@ const SCREENS = {
   'g.request': G.RequestAccess, // G3–G4
   'g.submitted': G.RequestSubmitted, // G5
   'g.forgot': G.ForgotPassword, // agency password reset by verification code
+  'g.setPassword': G.SetOwnPassword, // must choose own password after an admin reset
 
   'm.home': M.Home, // M1
   'm.list': M.Endorsements, // M2–M3
@@ -143,6 +144,7 @@ timer = setTimeout(async () => {
   if (!role && !isPublic) { top = { name: 'signin', params: {} }; depth = 1; }
   if (role && isPublic) { top = { name: HOME[role], params: {} }; depth = 1; }
   if (blocked) { top = { name: HOME[role], params: {} }; depth = 1; }
+  if (role && state.session?.mustChangePassword) { top = { name: 'g.setPassword', params: {} }; depth = 1; }
   const Screen = SCREENS[top.name];
 
   return (
