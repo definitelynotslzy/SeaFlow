@@ -76,7 +76,8 @@ export async function createClinicAccount({
       role: "staff",
       status: "Active",
       duty: null,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      mustChangePassword: true
     });
 
     return {
