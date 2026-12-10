@@ -424,6 +424,7 @@ const deactivate = async () => {
 };
 
 const [withdrawing, setWithdrawing] = useState(null);
+const [resetting, setResetting] = useState(null);
 
 const restoreBreakGlass = async (u) => {
   try {
@@ -567,6 +568,8 @@ const activate = async (u) => {
         </Modal>
       )}
 
+      {resetting && <ResetPasswordDialog account={resetting} onClose={() => setResetting(null)} />}
+
       {withdrawing && <WithdrawBreakGlass user={withdrawing} onClose={() => setWithdrawing(null)} />}
 
       {dialog?.type === 'deactivate' && (
@@ -706,7 +709,9 @@ const total = (id) =>
         />
       </Card>
 
-      {resetting && <ResetPasswordDialog account={resetting} onClose={() => setResetting(null)} />}
+            {resetting && <ResetPasswordDialog account={resetting} onClose={() => setResetting(null)} />}
+
+      {suspending && (
         <Modal
           title={`Suspend ${suspending.name}?`}
           sub="The agency will not be able to sign in until it is reactivated."
@@ -1284,10 +1289,8 @@ export function BreakGlassManager() {
   const [statusFilter, setStatusFilter] = useState('');
   const [staffFilter, setStaffFilter] = useState('');
   const [q, setQ] = useState('');
-  const [withdrawing, setWithdrawing] = useState(null);
-  const [resetting, setResetting] = useState(null);  
+  const [withdrawing, setWithdrawing] = useState(null); 
   const [busyUid, setBusyUid] = useState('');
-
   const grants = state.breakGlass ?? [];
   const now = Date.now();
 
