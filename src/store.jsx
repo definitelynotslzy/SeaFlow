@@ -457,6 +457,9 @@ case 'login':
     audit: a.fresh ? audit('Signed in') : s.audit,
   };
 
+      case 'passwordChanged':
+  return { ...s, session: s.session ? { ...s.session, mustChangePassword: false } : s.session };
+
 case 'logout':
   return {
     ...s,
@@ -1036,6 +1039,7 @@ useEffect(() => {
               name: profile.name,
               userId: user.uid,
               duty: profile.role === "staff" ? "Both" : null
+              mustChangePassword: profile.mustChangePassword === true
             }
           });
         }
@@ -1062,6 +1066,7 @@ useEffect(() => {
               role: "agency",
               name: agency.agencyName,
               agencyId: user.uid
+              mustChangePassword: agency.mustChangePassword === true
             }
           });
         }
