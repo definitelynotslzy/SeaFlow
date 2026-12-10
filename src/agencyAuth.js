@@ -67,7 +67,7 @@ export async function loginAgency(username, password) {
     return {
       role: "agency",
       name: agency.agencyName,
-      agencyId: credential.user.uid
+      agencyId: credential.user.uid,
       mustChangePassword: agency.mustChangePassword === true
     };
 
