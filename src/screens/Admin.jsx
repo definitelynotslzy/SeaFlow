@@ -16,6 +16,7 @@ import { createClinicAccount } from '../createClinicAccount.js';
 import { useAgencyRequests } from "../useAgencyRequests.js";
 import { watchAuditLog } from "../auditLog.js";
 import { saveAccessPolicy, reviewBreakGlass, setBreakGlassPrivilege } from "../accessSettings.js";
+import { resetAccountPassword } from "../resetPassword.js";
 import {
   LIMITS, nameError, usernameError, passwordError, confirmError, statusReasonError, noteError,
   networkError, normalizeNetwork, networkEntries, agencyKey, friendlyError,
@@ -117,6 +118,66 @@ function WithdrawBreakGlass({ user, onClose, onDone }) {
       <Field label="Reason *" error={error}>
         <textarea value={why} maxLength={LIMITS.statusReason.max} placeholder="e.g. Opened records without a valid reason"
           onChange={(ev) => { setWhy(ev.target.value); setError(''); }} />
+      </Field>
+    </Modal>
+  );
+}
+
+/**
+ * Sets a new temporary password for a clinic staff or manning agency account.
+ * The server (api/resetPassword.js) changes it and signs the account out everywhere.
+ */
+function ResetPasswordDialog({ account, onClose }) {
+  const { dispatch } = useStore();
+  const { toast } = useNav();
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    if (saving) return undefined;
+    const e = {};
+    const pw = passwordError(password, { username: account.username });
+    if (pw) e.password = pw;
+    const match = confirmError(password, again);
+    if (match) e.again = match;
+    if (Object.keys(e).length) return setErrors(e);
+
+    setSaving(true);
+    try {
+      await resetAccountPassword(account.id, password);
+      dispatch({ type: 'logAction', action: 'Reset password', note: `${account.name} · ${account.kind}` });
+      toast(`New password set for ${account.name}. Give it to them directly.`);
+      return onClose();
+    } catch (err) {
+      console.error('Password reset failed:', err);
+      setSaving(false);
+      if (err.status === 403) dispatch({ type: 'logDenied', detail: 'The server refused a password reset' });
+      return setErrors({ form: err.message || 'The password could not be reset. Try again.' });
+    }
+  };
+
+  return (
+    <Modal
+      title={`Reset password for ${account.name}`}
+      sub={`${account.kind} · Username: ${account.username}. They are signed out everywhere and must use the new password.`}
+      onClose={saving ? () => {} : onClose}
+      footer={(
+        <>
+          <button className="btn" disabled={saving} onClick={onClose}>Cancel</button>
+          <button className="btn primary" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save new password'}</button>
+        </>
+      )}
+    >
+      {errors.form && <Note tone="red" icon="alert">{errors.form}</Note>}
+      <Field label="New temporary password *" error={errors.password} hint="At least 8 characters, with a letter and a number.">
+        <input type="password" value={password} maxLength={LIMITS.password.max} autoComplete="new-password"
+          onChange={(ev) => { setPassword(ev.target.value); setErrors({}); }} />
+      </Field>
+      <Field label="Confirm password *" error={errors.again}>
+        <input type="password" value={again} maxLength={LIMITS.password.max} autoComplete="new-password"
+          onChange={(ev) => { setAgain(ev.target.value); setErrors({}); }} />
       </Field>
     </Modal>
   );
@@ -323,19 +384,6 @@ const create = async () => {
   }
 };
 
-
-  const resetPassword = () => {
-    const e = {};
-    const problem = passwordError(value, { username: dialog.user.username, previous: dialog.user.password });
-    if (problem) e.value = problem;
-    const match = confirmError(value, f.again);
-    if (match) e.again = match;
-    if (Object.keys(e).length) return setErrors(e);
-    dispatch({ type: 'resetUser', id: dialog.user.id, password: value });
-    toast(`New password set for ${dialog.user.name}. Give it to them directly.`);
-    return close();
-  };
-
 const deactivate = async () => {
   const target = dialog.user;
   const activeAdmins = firebaseUsers.filter(
@@ -448,7 +496,9 @@ const activate = async (u) => {
       head: '', stop: true, className: 'right',
       cell: (u) => (
         <div className="actions">
-          <button className="btn sm" disabled title="Not yet available">Reset password</button>
+          {u.role === 'Clinic Staff' && (
+            <button className="btn sm" onClick={() => setResetting({ id: u.id, name: u.name, username: u.username, kind: 'Clinic Staff' })}>Reset password</button>
+            )}
           {u.role === 'Clinic Staff' && (u.breakGlassAllowed
             ? <button className="btn sm" onClick={() => setWithdrawing(u)}>Withdraw break-glass</button>
             : <button className="btn sm" onClick={() => restoreBreakGlass(u)}>Restore break-glass</button>)}
@@ -517,28 +567,6 @@ const activate = async (u) => {
         </Modal>
       )}
 
-      {dialog?.type === 'reset' && (
-        <Modal
-          title={`Reset password for ${dialog.user.name}`}
-          sub={`Username: ${dialog.user.username}`}
-          onClose={close}
-          footer={(
-            <>
-              <button className="btn" onClick={close}>Cancel</button>
-              <button className="btn primary" onClick={resetPassword}>Save new password</button>
-            </>
-          )}
-        >
-          <Field label="New temporary password *" error={errors.value} hint="At least 8 characters, with a letter and a number.">
-            <input type="password" value={value} maxLength={LIMITS.password.max} autoComplete="new-password"
-              onChange={(ev) => { setValue(ev.target.value); setErrors({}); }} />
-          </Field>
-          <Field label="Confirm password *" error={errors.again}>
-            <input type="password" value={f.again} maxLength={LIMITS.password.max} autoComplete="new-password" onChange={set('again')} />
-          </Field>
-        </Modal>
-      )}
-
       {withdrawing && <WithdrawBreakGlass user={withdrawing} onClose={() => setWithdrawing(null)} />}
 
       {dialog?.type === 'deactivate' && (
@@ -568,6 +596,7 @@ function Agencies() {
   const { nav } = useNav();
   const [q, setQ] = useState('');
   const [suspending, setSuspending] = useState(null);
+  const [resetting, setResetting] = useState(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 const { requests: firebaseRequests } = useAgencyRequests();
@@ -658,6 +687,7 @@ const total = (id) =>
               cell: (a) => (
                 <div className="actions">
                   <button className="btn sm" onClick={() => nav('a.agency', { id: a.id })}>View details</button>
+                  <button className="btn sm" onClick={() => setResetting({ id: a.id, name: a.name, username: a.username, kind: 'Manning Agency' })}>Reset password</button>
                   {a.status === 'Approved' ? (
                     <button className="btn sm danger" onClick={() => { setSuspending(a); setReason(''); setError(''); }}>Suspend</button>
                   ) : (
@@ -668,15 +698,15 @@ const total = (id) =>
                 </div>
               ),
             },
-          ]}
-          rows={list}
+            ]}
+            rows={list}
           rowKey={(a) => a.id}
           onRow={(a) => nav('a.agency', { id: a.id })}
           empty="No agencies match."
         />
       </Card>
 
-      {suspending && (
+      {resetting && <ResetPasswordDialog account={resetting} onClose={() => setResetting(null)} />}
         <Modal
           title={`Suspend ${suspending.name}?`}
           sub="The agency will not be able to sign in until it is reactivated."
@@ -1255,6 +1285,7 @@ export function BreakGlassManager() {
   const [staffFilter, setStaffFilter] = useState('');
   const [q, setQ] = useState('');
   const [withdrawing, setWithdrawing] = useState(null);
+  const [resetting, setResetting] = useState(null);  
   const [busyUid, setBusyUid] = useState('');
 
   const grants = state.breakGlass ?? [];
@@ -1527,7 +1558,7 @@ const ACTION_TONE = {
   'Agency suspended': 'red', 'Agency rejected': 'red',
   'Submitted medical report': 'teal', 'Submitted billing statement': 'teal',
   'Signed in': 'slate', 'Viewed record': 'slate', 'Viewed timeline': 'slate', 'Viewed endorsement': 'slate',
-  'Downloaded file': 'slate', 'Requested medical update': 'teal',
+  'Downloaded file': 'slate', 'Requested medical update': 'teal', 'Reset password': 'amber',
 };
 
 /** Who the entries in the audit log come from. */
