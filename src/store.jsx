@@ -1038,7 +1038,7 @@ useEffect(() => {
               role: profile.role,
               name: profile.name,
               userId: user.uid,
-              duty: profile.role === "staff" ? "Both" : null
+              duty: profile.role === "staff" ? "Both" : null,
               mustChangePassword: profile.mustChangePassword === true
             }
           });
