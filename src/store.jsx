@@ -1065,7 +1065,7 @@ useEffect(() => {
             session: {
               role: "agency",
               name: agency.agencyName,
-              agencyId: user.uid
+              agencyId: user.uid,
               mustChangePassword: agency.mustChangePassword === true
             }
           });
